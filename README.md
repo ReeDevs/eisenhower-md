@@ -1,33 +1,56 @@
-# Add tasks to quadrants (1=Do, 2=Schedule, 3=Delegate, 4=Eliminate)
-python3 -m eisenhower_md add "Fix production outage" -q 1
-python3 -m eisenhower_md add "Plan Q4 roadmap" -q 2
-python3 -m eisenhower_md add "Reply to vendor email" -q 3
-python3 -m eisenhower_md add "Clean up old bookmarks" -q 4
+# Install globally
+Install it globally in editable mode with "pip install -e ." to run ematrix from any directory.
 
-# View the 2x2 matrix in your terminal
-python3 -m eisenhower_md
+# Tasks
+Tasks auto number as more are added or removed.
+## Add tasks to quadrants (1=Do, 2=Schedule, 3=Delegate, 4=Eliminate).
+// 'add' or 'a' works.
+add Fix production outage -q 1
+a Plan Q4 roadmap -q 2
+a Reply to vendor email -q 3
+a Clean up old bookmarks -q 4
+### Dates
+// Can add dates with -u.
+Accepted arguements:
+today               today's date
+tomorrow/tmr        tomorrow`s date
+mon - sunday        Next upcoming occurance of that weekday
++Nd/Nd              N days from today
++Nw/Nw              N weeks from today
+"next week"         7 days from today
+MM/DD or MM-DD      Current year (or next year if date has passed)
+YYYY-MM-DD          Exact ISO date
+none/clear/off      Removes existing date
 
-# Mark task #1 complete
-python3 -m eisenhower_md done 1
+## Editing tasks
+// 'edit' or 'e'
+// Can add dates with same arguements as adding
 
-# Move task #3 to Quadrant 2
-python3 -m eisenhower_md move 3 2
 
-# Use a separate Markdown file for a different project
-python3 -m eisenhower_md -f tasks/work.md add "Prepare slide deck" -q 1
+## Completing tasks
+// 'done' or 'd'
+// support multi selection
+done 1
+d 2 4 5
+d 1-3
 
-(Optional) Install it globally in editable mode with "python3 -m pip install -e ." to run ematrix from any directory.
+## Moving tasks
+// 'move' or 'm'
+### Moving task #3 to quadrant 2
+move 3 2
+### Support multi move
+// last number indicates quadrant, or -q can be used for explicit control
+m 1 2 3 2
+m 1 2 3 -q 2
+m 1-3 2
 
-Replaces "python -m eisenhower_md" with ematrix
+## Deleting tasks
+// 'delete' or 'rm'
+delete 1
+### Supports multi delete
+rm 2 3
+rm 4-6
 
-Mac Steps error: externally-managed-environment:
-# 1. Create a virtual environment in your project folder
-python3 -m venv .venv
-
-# 2. Install your package into it (note the space and dot at the end)
-.venv/bin/pip install -e .
-
-# 3. Link ematrix to /opt/homebrew/bin so you can run it from anywhere
-ln -sf "$(pwd)/.venv/bin/ematrix" /opt/homebrew/bin/ematrix
-
-If you run ematrix from different directories, tasks/matrix.md will be created relative to whichever folder you are currently in. To always point to one central Markdown file regardless of your current directory, update the default path in eisenhower_md/cli.py:
+## Clear done tasks
+// 'clear' or 'c'
+Will clear all tasks marked done from matrix.

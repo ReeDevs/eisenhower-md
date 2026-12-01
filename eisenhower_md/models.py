@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+from datetime import date
 from enum import IntEnum
+from typing import Optional
 
 
 class Quadrant(IntEnum):
@@ -25,3 +27,27 @@ class Task:
     title: str
     quadrant: Quadrant
     done: bool = False
+    due: Optional[str] = None  # YYYY-MM-DD format
+
+    @property
+    def sort_key(self) -> tuple[bool, str, int]:
+        """Sorts incomplete first, then earliest due date, then task ID."""
+        return (self.done, self.due or "9999-12-31", self.id)
+
+    @property
+    def is_overdue(self) -> bool:
+        if not self.due or self.done:
+            return False
+        try:
+            return date.fromisoformat(self.due) < date.today()
+        except ValueError:
+            return False
+
+    @property
+    def is_due_today(self) -> bool:
+        if not self.due or self.done:
+            return False
+        try:
+            return date.fromisoformat(self.due) == date.today()
+        except ValueError:
+            return False
