@@ -1,1 +1,23 @@
-/tasks/matrix.md
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments (created with python3 -m venv .venv)
+.venv/
+venv/
+env/
+
+# Packaging & editable install artifacts (created by pip install -e .)
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Personal task data (keeps your private to-do list out of version control)
+tasks/
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
