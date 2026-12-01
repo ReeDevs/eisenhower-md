@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: eisenhower-md
+Version: 0.1.0
+Summary: CLI Eisenhower Matrix task manager backed by Markdown files
+Requires-Python: >=3.9

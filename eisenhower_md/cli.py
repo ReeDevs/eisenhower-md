@@ -1,4 +1,5 @@
 import argparse
+import shlex
 import shutil
 import textwrap
 from pathlib import Path
@@ -6,6 +7,9 @@ from typing import List
 from .models import Quadrant, Task
 from .storage import MarkdownStorage
 
+def clear_screen() -> None:
+    """Clears the terminal and moves the cursor to the top-left corner."""
+    print("\033[2J\033[H", end="", flush=True)
 
 def render_matrix(tasks: List[Task]) -> None:
     term_width = shutil.get_terminal_size((100, 24)).columns
@@ -44,16 +48,20 @@ def render_matrix(tasks: List[Task]) -> None:
     print_row(Quadrant.DELEGATE, Quadrant.ELIMINATE)
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ematrix", description="Markdown-backed Eisenhower Matrix CLI")
     parser.add_argument(
-        "-f", "--file", type=Path, default=Path("tasks/matrix.md"), help="Path to the Markdown file"
+        "-f", "--file",
+        type=Path,
+        default=Path.home() / "eisenhower_matrix.md",  # Always saves to ~/eisenhower_matrix.md
+        help="Path to the Markdown file"
     )
+
     subparsers = parser.add_subparsers(dest="command")
 
     # Add
-    p_add = subparsers.add_parser("add", help="Add a new task")
-    p_add.add_argument("title", help="Task description")
+    p_add = subparsers.add_parser("add", aliases=["a"], help="Add a new task")
+    p_add.add_argument("title", nargs="+", help="Task description")
     p_add.add_argument(
         "-q",
         "--quadrant",
@@ -64,70 +72,136 @@ def main() -> None:
     )
 
     # List / View
-    subparsers.add_parser("list", help="Display the Eisenhower Matrix")
+    subparsers.add_parser("list", aliases=["l"], help="Display the Eisenhower Matrix")
 
     # Complete
-    p_done = subparsers.add_parser("done", help="Toggle task completion status")
+    p_done = subparsers.add_parser("done", aliases=["d"], help="Toggle task completion status")
     p_done.add_argument("id", type=int, help="Task ID")
 
     # Move
-    p_move = subparsers.add_parser("move", help="Move a task to another quadrant")
+    p_move = subparsers.add_parser("move", aliases=["m"], help="Move a task to another quadrant")
     p_move.add_argument("id", type=int, help="Task ID")
     p_move.add_argument("quadrant", type=int, choices=[1, 2, 3, 4], help="Target quadrant (1-4)")
 
     # Delete
-    p_del = subparsers.add_parser("delete", help="Delete a task")
+    p_del = subparsers.add_parser("delete", aliases=["rm"], help="Delete a task")
     p_del.add_argument("id", type=int, help="Task ID")
 
     # Clear completed
-    subparsers.add_parser("clear", help="Remove all completed tasks")
+    subparsers.add_parser("clear", aliases=["c"], help="Remove all completed tasks")
 
-    args = parser.parse_args()
-    storage = MarkdownStorage(args.file)
+    return parser
+
+
+def execute_command(args: argparse.Namespace, storage: MarkdownStorage) -> bool:
+    """Executes a single parsed command. Returns True if tasks were modified."""
     tasks = storage.load()
 
-    if args.command == "add":
+    if args.command in ("add", "a"):
         next_id = max((t.id for t in tasks), default=0) + 1
-        new_task = Task(id=next_id, title=args.title, quadrant=Quadrant(args.quadrant))
+        title_text = " ".join(args.title)
+        new_task = Task(id=next_id, title=title_text, quadrant=Quadrant(args.quadrant))
         tasks.append(new_task)
         storage.save(tasks)
         print(f"Added task [{new_task.id}] to {new_task.quadrant.heading}")
+        return True
 
-    elif args.command == "done":
+    elif args.command in ("done", "d"):
         for t in tasks:
             if t.id == args.id:
                 t.done = not t.done
                 storage.save(tasks)
                 state = "completed" if t.done else "incomplete"
                 print(f"Marked task [{t.id}] as {state}.")
-                return
+                return True
         print(f"Task ID {args.id} not found.")
+        return False
 
-    elif args.command == "move":
+    elif args.command in ("move", "m"):
         for t in tasks:
             if t.id == args.id:
                 t.quadrant = Quadrant(args.quadrant)
                 storage.save(tasks)
                 print(f"Moved task [{t.id}] to {t.quadrant.heading}")
-                return
+                return True
         print(f"Task ID {args.id} not found.")
+        return False
 
-    elif args.command == "delete":
+    elif args.command in ("delete", "rm"):
         filtered = [t for t in tasks if t.id != args.id]
         if len(filtered) == len(tasks):
             print(f"Task ID {args.id} not found.")
-        else:
-            storage.save(filtered)
-            print(f"Deleted task [{args.id}].")
+            return False
+        storage.save(filtered)
+        print(f"Deleted task [{args.id}].")
+        return True
 
-    elif args.command == "clear":
+    elif args.command in ("clear", "c"):
         remaining = [t for t in tasks if not t.done]
         removed_count = len(tasks) - len(remaining)
         storage.save(remaining)
         print(f"Cleared {removed_count} completed task(s).")
+        return True
 
     else:
         render_matrix(tasks)
+        return False
+
+
+import contextlib
+import io
+
+def interactive_loop(parser: argparse.ArgumentParser, storage: MarkdownStorage) -> None:
+    """Runs an in-place updating interactive shell when ematrix is launched without arguments."""
+    help_bar = "Commands: add (a) | done (d) | move (m) | delete (rm) | clear (c) | list (l) | quit (q)"
+    status_msg = ""
+
+    while True:
+        clear_screen()
+        render_matrix(storage.load())
+        print(f"\n{help_bar}")
+        if status_msg:
+            print(f"> {status_msg}")
+
+        try:
+            raw = input("\nematrix> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nExiting.")
+            break
+
+        if not raw:
+            status_msg = ""
+            continue
+        if raw.lower() in ("quit", "exit", "q"):
+            break
+
+        # Capture command output (and argparse errors/help) to show below the legend
+        output_buffer = io.StringIO()
+        try:
+            try:
+                tokens = shlex.split(raw)
+            except ValueError:
+                tokens = raw.split()
+
+            with contextlib.redirect_stdout(output_buffer), contextlib.redirect_stderr(output_buffer):
+                args = parser.parse_args(tokens)
+                if args.command not in ("list", "l"):
+                    execute_command(args, storage)
+
+            status_msg = output_buffer.getvalue().strip()
+        except SystemExit:
+            status_msg = output_buffer.getvalue().strip()
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    storage = MarkdownStorage(args.file)
+
+    if args.command is None:
+        interactive_loop(parser, storage)
+    else:
+        execute_command(args, storage)
 
 
 if __name__ == "__main__":

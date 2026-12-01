@@ -1,0 +1,2 @@
+[console_scripts]
+ematrix = eisenhower_md.cli:main
